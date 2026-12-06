@@ -83,12 +83,21 @@ def test_split_rst_ignores_non_headings():
     assert secs[-1].text == ""
 
 
-@pytest.mark.parametrize("path", ["doc.md", "doc.txt"])
-def test_rst_underlines_are_only_headings_in_rst_files(path):
-    secs = split_sections(path, "Title\n=====\n\n# Markdown\nContent")
-    assert [s.heading for s in secs] == ["", "Markdown"]
-    assert secs[0].text == "Title\n====="
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("doc.md", ["Title", "Markdown"]),
+        ("doc.txt", ["", "Markdown"]),
+    ],
+)
+def test_setext_headings_are_limited_to_markdown_extensions(path, expected):
+    text = "Title\n=====\n\n# Markdown\nContent"
+    secs = split_sections(path, text)
 
+    assert [s.heading for s in secs] == expected
+
+    if path == "doc.txt":
+        assert secs[0].text == "Title\n====="
 
 def test_iter_docs_filters(tmp_path):
     (tmp_path / "a.md").write_text("# A")
@@ -188,3 +197,74 @@ def test_bad_root():
 def test_snippet_centers_on_term():
     sec = split_sections("x.md", "# T\n" + "filler " * 100 + "needle here")[0]
     assert "needle" in snippet(sec, "needle")
+
+
+def test_split_markdown_setext_headings_and_breadcrumbs():
+    text = (
+        "Intro\n"
+        "# A\n"
+        "body A\n"
+        "B\n"
+        "---\n"
+        "body B\n"
+        "C\n"
+        "===\n"
+        "body C\n"
+    )
+
+    secs = split_sections("x.md", text)
+
+    assert [s.heading for s in secs] == ["", "A", "A > B", "C"]
+    assert [(s.start_line, s.end_line) for s in secs] == [
+        (1, 1),
+        (2, 3),
+        (4, 6),
+        (7, 9),
+    ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_split_markdown_ignores_setext_inside_code_fences(fence):
+    text = (
+        f"{fence}\n"
+        "Fake heading\n"
+        "============\n"
+        f"{fence}\n"
+        "Real heading\n"
+        "============\n"
+        "Content\n"
+    )
+
+    secs = split_sections("x.md", text)
+
+    assert [s.heading for s in secs] == ["", "Real heading"]
+    assert "Fake heading" in secs[0].text
+
+
+def test_split_markdown_ignores_horizontal_rule():
+    text = "Intro\n\n---\n\nAfter the rule\n"
+
+    secs = split_sections("x.md", text)
+
+    assert [s.heading for s in secs] == [""]
+    assert secs[0].text == text.strip()
+
+
+@pytest.mark.parametrize("path", ["doc.md", "doc.mdx", "doc.markdown"])
+def test_setext_headings_supported_in_markdown_extensions(path):
+    text = "Title\n=====\nContent"
+
+    secs = split_sections(path, text)
+
+    assert [s.heading for s in secs] == ["Title"]
+    assert secs[0].start_line == 1
+    assert secs[0].text == "Content"
+
+
+def test_atx_heading_does_not_consume_following_horizontal_rule():
+    text = "# Heading\n---\nContent"
+
+    secs = split_sections("doc.md", text)
+
+    assert [s.heading for s in secs] == ["Heading"]
+    assert secs[0].text == "---\nContent"

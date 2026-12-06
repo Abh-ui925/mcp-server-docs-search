@@ -25,6 +25,7 @@ STOPWORDS = frozenset(
 _TOKEN = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 _RST_ADORNMENT = re.compile(rf"([{re.escape(punctuation)}])\1*")
 
 
@@ -55,17 +56,42 @@ class Section:
     length: int = 0
 
 
-def _markdown_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+def _markdown_headings(
+    lines: list[str], allow_setext: bool = True
+) -> Iterator[tuple[int, int, str, int]]:
     in_fence = False
+
     for i, line in enumerate(lines):
         if _FENCE.match(line):
             in_fence = not in_fence
-        m = None if in_fence else _HEADING.match(line)
+            continue
+
+        if in_fence:
+            continue
+
+        # Existing ATX headings: # Heading
+        m = _HEADING.match(line)
         if m:
-            yield i, len(m.group(1)), m.group(2).strip()
+            yield i, len(m.group(1)), m.group(2).strip(), 1
+            continue
+
+        # Setext headings: Heading followed by === or ---
+        if allow_setext and i + 1 < len(lines):
+            underline = _SETEXT.fullmatch(lines[i + 1])
+            title = line.strip()
+
+            if (
+                underline
+                and title
+                and not line[0].isspace()
+                and len(underline.group(1)) >= len(title)
+            ):
+                level = 1 if underline.group(1)[0] == "=" else 2
+                yield i, level, title, 2
 
 
-def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+
+def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str, int]]:
     levels: dict[str, int] = {}
     for i in range(len(lines) - 1):
         title = lines[i].rstrip()
@@ -75,14 +101,13 @@ def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
         adornment = _RST_ADORNMENT.fullmatch(underline)
         if adornment and len(underline) >= len(title):
             level = levels.setdefault(adornment.group(1), len(levels) + 1)
-            yield i, level, title
+            yield i, level, title, 2
 
 
 def split_sections(path: str, text: str) -> list[Section]:
     """Split one document at Markdown or reStructuredText section headings."""
     lines = text.splitlines()
     is_rst = path.lower().endswith(".rst")
-    heading_lines = 2 if is_rst else 1
     sections: list[Section] = []
     stack: list[tuple[int, str]] = []
 
@@ -93,7 +118,13 @@ def split_sections(path: str, text: str) -> list[Section]:
                 body_start = i + 1
                 break
 
-    headings = _rst_headings(lines) if is_rst else _markdown_headings(lines)
+    is_markdown = path.lower().endswith((".md", ".mdx", ".markdown"))
+
+    headings = (
+        _rst_headings(lines)
+        if is_rst
+        else _markdown_headings(lines, allow_setext=is_markdown)
+    )
     cur_heading, cur_start = "", body_start
 
     def flush(end: int) -> None:
@@ -101,7 +132,7 @@ def split_sections(path: str, text: str) -> list[Section]:
         if body or cur_heading:
             sections.append(Section(path, cur_heading, cur_start + 1, end, body))
 
-    for i, level, title in headings:
+    for i, level, title, heading_lines in headings:
         if i < body_start:
             continue
         flush(i)
