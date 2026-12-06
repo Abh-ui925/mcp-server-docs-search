@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-docs-search"
+version = "0.1.0"
+description = "MCP server that lets Claude Code, Cursor and other AI agents search your local Markdown docs with BM25. Section-level results, zero dependencies."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sangram More" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["mcp", "mcp-server", "model-context-protocol", "documentation", "search", "bm25", "rag", "claude-code", "cursor", "ai-agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/metraflaxtech-png/mcp-server-docs-search"
+Repository = "https://github.com/metraflaxtech-png/mcp-server-docs-search"
+Issues = "https://github.com/metraflaxtech-png/mcp-server-docs-search/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+mcp-server-docs-search = "docs_search.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
