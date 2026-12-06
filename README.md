@@ -108,6 +108,14 @@ python3 -m pytest
 
 CI runs the tests on Python 3.10–3.13 plus a real stdio smoke test. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/metraflaxtech-png/mcp-server-docs-search/labels/good%20first%20issue). Questions or ideas? Open a [discussion](https://github.com/metraflaxtech-png/mcp-server-docs-search/discussions). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Contributors
+
+Thanks to everyone who has contributed:
+
+- [@Sonike](https://github.com/Sonike) — skip YAML front matter when indexing
+- [@chenxiaokeng666-prog](https://github.com/chenxiaokeng666-prog) — underlined reStructuredText section headings
+- [@suirindo](https://github.com/suirindo) — ranking test for multi-word headings
+
 ## License
 
 [MIT](LICENSE) © 2026 Sangram More
