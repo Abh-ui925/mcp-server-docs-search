@@ -63,15 +63,30 @@ def test_cli_search(capsys):
     assert main(["search", "x", "--root", "/no/such/dir"]) == 2
 
 
+def test_cli_search_rst(capsys):
+    assert main(["search", "junction", "--root", str(EXAMPLES)]) == 0
+    result, excerpt = capsys.readouterr().out.splitlines()
+    assert result.startswith("1. timetable.rst:11  [Timetable > Weekdays > Express services]")
+    assert excerpt.strip() == "The dawn express skips the junction."
+
+
 def test_stdio_subprocess_roundtrip():
     msgs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "search_docs", "arguments": {"query": "429"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "read_doc", "arguments": {
+                "path": "timetable.rst", "heading": "Timetable > Weekdays > Express services",
+            },
+        }},
     ]
     proc = subprocess.run([sys.executable, "-m", "docs_search", "serve", "--root", str(EXAMPLES)],
                           input="\n".join(json.dumps(m) for m in msgs) + "\n", capture_output=True, text=True, timeout=30)
     rows = [json.loads(x) for x in proc.stdout.splitlines()]
-    assert [r["id"] for r in rows] == [1, 2]
+    assert [r["id"] for r in rows] == [1, 2, 3]
     assert "rate-limits.md" in rows[1]["result"]["content"][0]["text"]
-    assert "indexed 3 docs" in proc.stderr
+    assert rows[2]["result"]["content"][0]["text"].splitlines() == [
+        "Express services", "^^^^^^^^^^^^^^^^", "", "The dawn express skips the junction.",
+    ]
+    assert "indexed 4 docs" in proc.stderr
