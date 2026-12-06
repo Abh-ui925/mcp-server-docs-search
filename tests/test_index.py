@@ -23,6 +23,49 @@ def test_split_sections_breadcrumbs_and_code_fences():
     assert secs[2].start_line == 4 and secs[2].end_line == 8
 
 
+def test_split_rst_sections_breadcrumbs_and_line_numbers():
+    path = "timetable.rst"
+    text = (EXAMPLES / path).read_text(encoding="utf-8")
+    secs = split_sections(path, text)
+    assert [(s.heading, s.start_line, s.end_line) for s in secs] == [
+        ("Timetable", 1, 5),
+        ("Timetable > Weekdays", 6, 10),
+        ("Timetable > Weekdays > Express services", 11, 15),
+        ("Timetable > Weekends", 16, 20),
+        ("Fares", 21, 24),
+    ]
+    assert secs[2].text == "The dawn express skips the junction."
+
+
+def test_split_rst_ignores_non_headings():
+    text = (
+        "Introductory text.\n\n"
+        "# Plain text\n\n"
+        "Long title\n----\n\n"
+        "An example::\n\n"
+        "    Indented title\n    ^^^^^^^^^^^^^^\n\n"
+        "-----\n\n"
+        "Mixed\n=~=~=\n\n"
+        "Title\n======   \n\n"
+        "Child\n-----"
+    )
+    secs = split_sections("doc.RST", text)
+    assert [(s.heading, s.start_line, s.end_line) for s in secs] == [
+        ("", 1, 17),
+        ("Title", 18, 20),
+        ("Title > Child", 21, 22),
+    ]
+    assert secs[0].text == "\n".join(text.splitlines()[:17]).strip()
+    assert secs[-1].text == ""
+
+
+@pytest.mark.parametrize("path", ["doc.md", "doc.txt"])
+def test_rst_underlines_are_only_headings_in_rst_files(path):
+    secs = split_sections(path, "Title\n=====\n\n# Markdown\nContent")
+    assert [s.heading for s in secs] == ["", "Markdown"]
+    assert secs[0].text == "Title\n====="
+
+
 def test_iter_docs_filters(tmp_path):
     (tmp_path / "a.md").write_text("# A")
     (tmp_path / "b.py").write_text("x")

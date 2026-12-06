@@ -1,6 +1,6 @@
-"""Section-level BM25 index over Markdown / text docs. Standard library only.
+"""Section-level BM25 index over Markdown, reStructuredText and plain text.
 
-Docs are split into sections at Markdown headings so results point at the exact
+Docs are split into sections at headings so results point at the exact
 part of a page an agent needs, not a whole file.
 """
 
@@ -11,8 +11,10 @@ import math
 import os
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from string import punctuation
 
 DOC_EXTENSIONS = (".md", ".mdx", ".markdown", ".rst", ".txt")
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".cache", "site-packages"}
@@ -23,6 +25,7 @@ STOPWORDS = frozenset(
 _TOKEN = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_RST_ADORNMENT = re.compile(rf"([{re.escape(punctuation)}])\1*")
 
 
 class DocsError(Exception):
@@ -52,33 +55,51 @@ class Section:
     length: int = 0
 
 
-def split_sections(path: str, text: str) -> list[Section]:
-    """Split one document at Markdown headings (ignoring '#' lines inside code fences)."""
-    lines = text.splitlines()
-    sections: list[Section] = []
-    stack: list[tuple[int, str]] = []
-    cur_heading, cur_start, buf = "", 1, []
+def _markdown_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
     in_fence = False
-
-    def flush(end: int) -> None:
-        body = "\n".join(buf).strip()
-        if body or cur_heading:
-            sections.append(Section(path, cur_heading, cur_start, max(end, cur_start), body))
-
-    for i, line in enumerate(lines, 1):
+    for i, line in enumerate(lines):
         if _FENCE.match(line):
             in_fence = not in_fence
         m = None if in_fence else _HEADING.match(line)
         if m:
-            flush(i - 1)
-            level, title = len(m.group(1)), m.group(2).strip()
-            while stack and stack[-1][0] >= level:
-                stack.pop()
-            stack.append((level, title))
-            cur_heading = " > ".join(t for _, t in stack)
-            cur_start, buf = i, []
-        else:
-            buf.append(line)
+            yield i, len(m.group(1)), m.group(2).strip()
+
+
+def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+    levels: dict[str, int] = {}
+    for i in range(len(lines) - 1):
+        title = lines[i].rstrip()
+        if not title or title[0].isspace() or _RST_ADORNMENT.fullmatch(title):
+            continue
+        underline = lines[i + 1].rstrip()
+        adornment = _RST_ADORNMENT.fullmatch(underline)
+        if adornment and len(underline) >= len(title):
+            level = levels.setdefault(adornment.group(1), len(levels) + 1)
+            yield i, level, title
+
+
+def split_sections(path: str, text: str) -> list[Section]:
+    """Split one document at Markdown or reStructuredText section headings."""
+    lines = text.splitlines()
+    is_rst = path.lower().endswith(".rst")
+    headings = _rst_headings(lines) if is_rst else _markdown_headings(lines)
+    heading_lines = 2 if is_rst else 1
+    sections: list[Section] = []
+    stack: list[tuple[int, str]] = []
+    cur_heading, cur_start, body_start = "", 0, 0
+
+    def flush(end: int) -> None:
+        body = "\n".join(lines[body_start:end]).strip()
+        if body or cur_heading:
+            sections.append(Section(path, cur_heading, cur_start + 1, end, body))
+
+    for i, level, title in headings:
+        flush(i)
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        stack.append((level, title))
+        cur_heading = " > ".join(t for _, t in stack)
+        cur_start, body_start = i, i + heading_lines
     flush(len(lines))
     return sections
 
